@@ -84,40 +84,39 @@
 </template>
 
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { marked } from 'marked'
-import DOMPurify from 'dompurify'
 import { useAnnouncementStore } from '@/stores/announcements'
 import { formatRelativeWithDateTime } from '@/utils/format'
+import { renderMarkdownToHtml } from '@/utils/markdown'
 
 const { t } = useI18n()
 const announcementStore = useAnnouncementStore()
-
-marked.setOptions({
-  breaks: true,
-  gfm: true,
-})
-
-const renderedContent = computed(() => {
-  const content = announcementStore.currentPopup?.content
-  if (!content) return ''
-  const html = marked.parse(content) as string
-  return DOMPurify.sanitize(html)
-})
+const renderedContent = ref('')
 
 function handleDismiss() {
   announcementStore.dismissPopup()
 }
 
-// Manage body overflow — only set, never unset (bell component handles restore)
+let latestRenderId = 0
+
 watch(
   () => announcementStore.currentPopup,
-  (popup) => {
+  async (popup) => {
     if (popup) {
       document.body.style.overflow = 'hidden'
+      const renderId = ++latestRenderId
+      const html = await renderMarkdownToHtml(popup.content)
+      if (renderId !== latestRenderId) return
+      renderedContent.value = html
+      return
     }
-  }
+
+    latestRenderId += 1
+    renderedContent.value = ''
+    document.body.style.overflow = ''
+  },
+  { immediate: true }
 )
 </script>
 

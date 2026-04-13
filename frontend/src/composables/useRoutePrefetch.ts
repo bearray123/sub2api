@@ -34,6 +34,8 @@ const PREFETCH_ADJACENCY: Record<string, string[]> = {
   '/profile': ['/dashboard', '/keys']
 }
 
+const MAX_PREFETCH_ROUTES = 1
+
 /**
  * requestIdleCallback 的返回类型
  */
@@ -68,6 +70,24 @@ const cancelScheduledCallback = (handle: IdleCallbackHandle): void => {
  * @param router - Vue Router 实例，用于获取路由组件
  */
 export function useRoutePrefetch(router?: Router) {
+  const canPrefetchInBackground = (): boolean => {
+    if (typeof navigator === 'undefined') return false
+
+    const connection = (navigator as Navigator & {
+      connection?: { saveData?: boolean; effectiveType?: string }
+    }).connection
+
+    if (connection?.saveData) return false
+    if (connection?.effectiveType && ['slow-2g', '2g', '3g'].includes(connection.effectiveType)) {
+      return false
+    }
+    if (typeof navigator.hardwareConcurrency === 'number' && navigator.hardwareConcurrency <= 4) {
+      return false
+    }
+
+    return true
+  }
+
   // 当前挂起的预加载任务句柄
   const pendingPrefetchHandle = ref<IdleCallbackHandle | null>(null)
 
@@ -129,8 +149,9 @@ export function useRoutePrefetch(router?: Router) {
    */
   const triggerPrefetch = (route: RouteLocationNormalized): void => {
     cancelPendingPrefetch()
+    if (!canPrefetchInBackground()) return
 
-    const prefetchPaths = getPrefetchPaths(route)
+    const prefetchPaths = getPrefetchPaths(route).slice(0, MAX_PREFETCH_ROUTES)
     if (prefetchPaths.length === 0) return
 
     pendingPrefetchHandle.value = scheduleIdleCallback(

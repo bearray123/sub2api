@@ -267,7 +267,7 @@
                 <div class="pl-6">
                   <div
                     class="markdown-body prose prose-sm max-w-none dark:prose-invert"
-                    v-html="renderMarkdown(selectedAnnouncement.content)"
+                    v-html="renderedDetailContent"
                   ></div>
                 </div>
               </div>
@@ -315,23 +315,16 @@
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { storeToRefs } from 'pinia'
-import { marked } from 'marked'
-import DOMPurify from 'dompurify'
 import { useAppStore } from '@/stores/app'
 import { useAnnouncementStore } from '@/stores/announcements'
 import { formatRelativeTime, formatRelativeWithDateTime } from '@/utils/format'
+import { renderMarkdownToHtml } from '@/utils/markdown'
 import type { UserAnnouncement } from '@/types'
 import Icon from '@/components/icons/Icon.vue'
 
 const { t } = useI18n()
 const appStore = useAppStore()
 const announcementStore = useAnnouncementStore()
-
-// Configure marked
-marked.setOptions({
-  breaks: true,
-  gfm: true,
-})
 
 // Use store state (storeToRefs for reactivity)
 const { announcements, loading } = storeToRefs(announcementStore)
@@ -341,14 +334,10 @@ const unreadCount = computed(() => announcementStore.unreadCount)
 const isModalOpen = ref(false)
 const detailModalOpen = ref(false)
 const selectedAnnouncement = ref<UserAnnouncement | null>(null)
+const renderedDetailContent = ref('')
+let latestDetailRenderId = 0
 
 // Methods
-function renderMarkdown(content: string): string {
-  if (!content) return ''
-  const html = marked.parse(content) as string
-  return DOMPurify.sanitize(html)
-}
-
 function openModal() {
   isModalOpen.value = true
 }
@@ -368,6 +357,8 @@ function openDetail(announcement: UserAnnouncement) {
 function closeDetail() {
   detailModalOpen.value = false
   selectedAnnouncement.value = null
+  latestDetailRenderId += 1
+  renderedDetailContent.value = ''
 }
 
 async function markAsRead(id: number) {
@@ -417,6 +408,23 @@ watch(
   ([modal, detail, popup]) => {
     document.body.style.overflow = (modal || detail || popup) ? 'hidden' : ''
   }
+)
+
+watch(
+  () => selectedAnnouncement.value?.content,
+  async (content) => {
+    if (!content || !detailModalOpen.value) {
+      latestDetailRenderId += 1
+      renderedDetailContent.value = ''
+      return
+    }
+
+    const renderId = ++latestDetailRenderId
+    const html = await renderMarkdownToHtml(content)
+    if (renderId !== latestDetailRenderId) return
+    renderedDetailContent.value = html
+  },
+  { immediate: true }
 )
 </script>
 

@@ -1,10 +1,8 @@
 import { onMounted, onUnmounted, nextTick } from 'vue'
-import { driver, type Driver, type DriveStep } from 'driver.js'
-import 'driver.js/dist/driver.css'
+import type { Driver, DriveStep } from 'driver.js'
 import { useAuthStore as useUserStore } from '@/stores/auth'
 import { useOnboardingStore } from '@/stores/onboarding'
 import { useI18n } from 'vue-i18n'
-import { getAdminSteps, getUserSteps } from '@/components/Guide/steps'
 
 export interface OnboardingOptions {
   storageKey?: string
@@ -91,7 +89,22 @@ export function useOnboardingTour(options: OnboardingOptions) {
     return false
   }
 
+  const loadTourRuntime = async () => {
+    const [driverModule, _css, stepsModule] = await Promise.all([
+      import('driver.js'),
+      import('driver.js/dist/driver.css'),
+      import('@/components/Guide/steps')
+    ])
+
+    return {
+      driver: driverModule.driver,
+      getAdminSteps: stepsModule.getAdminSteps,
+      getUserSteps: stepsModule.getUserSteps
+    }
+  }
+
   const startTour = async (startIndex = 0) => {
+    const { driver, getAdminSteps, getUserSteps } = await loadTourRuntime()
     // 动态获取当前用户角色和步骤
     const isAdmin = userStore.user?.role === 'admin'
     const isSimpleMode = userStore.isSimpleMode
